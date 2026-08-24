@@ -1,6 +1,6 @@
 import axios from 'axios';
 
-const API_BASE_URL = import.meta.env.VITE_API_URL || 'http://localhost:8081/api';
+const API_BASE_URL = import.meta.env.VITE_API_URL || '/api';
 
 const api = axios.create({
   baseURL: API_BASE_URL,
@@ -23,7 +23,7 @@ export const ticketService = {
   },
 
   getTicketById: async (id) => {
-    const response = await api.get(`/tickets/${id}`);
+    const response = await api.get(`/tickets?id=${id}`);
     return response.data;
   },
 
@@ -33,19 +33,19 @@ export const ticketService = {
   },
 
   updateStatus: async (id, status) => {
-    const response = await api.patch(`/tickets/${id}/status`, { status });
+    const response = await api.patch(`/tickets?id=${id}`, { status });
     return response.data;
   },
 
   addMessage: async (ticketId, messageData) => {
-    const response = await api.post(`/tickets/${ticketId}/messages`, messageData);
+    const response = await api.post(`/tickets?id=${ticketId}`, messageData);
     return response.data;
   },
 };
 
 export const aiService = {
   triageTicket: async (ticketId) => {
-    const response = await api.post(`/ai/triage/${ticketId}`);
+    const response = await api.post(`/ai/triage`, { ticketId });
     return response.data;
   },
 
