@@ -57,14 +57,14 @@ export function App() {
         activeTicketsCount={tickets.length}
       />
 
-      {/* Main Workspace Container */}
-      <div className="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 flex gap-6">
+      {/* Main Workspace Container (Full Width) */}
+      <div className="flex-1 w-full px-6 py-5 flex gap-6">
         
         {/* Microsoft Dynamics Navigation Sidebar */}
         <Sidebar activeTab={activeTab} setActiveTab={setActiveTab} />
 
-        {/* Workspace Content */}
-        <main className="flex-1 space-y-5">
+        {/* Main Workspace Content */}
+        <main className="flex-1 min-w-0 space-y-5">
           
           {activeTab === 'analytics' ? (
             <AnalyticsDashboard />
@@ -82,8 +82,8 @@ export function App() {
               {/* Master-Detail Split Grid */}
               <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
                 
-                {/* Left Ticket List Column (4 Cols) */}
-                <div className="lg:col-span-4 space-y-3 max-h-[calc(100vh-210px)] overflow-y-auto pr-1">
+                {/* Left Ticket Feed Column (4 Cols) */}
+                <div className="lg:col-span-4 xl:col-span-4 space-y-3 max-h-[calc(100vh-210px)] overflow-y-auto pr-1">
                   {loading ? (
                     <div className="bg-white rounded-xl border border-slate-200 p-8 text-center">
                       <div className="w-7 h-7 border-3 border-[#0f6cbd] border-t-transparent rounded-full animate-spin mx-auto mb-2"></div>
@@ -106,7 +106,7 @@ export function App() {
                 </div>
 
                 {/* Right Workspace Column (8 Cols) */}
-                <div className="lg:col-span-8">
+                <div className="lg:col-span-8 xl:col-span-8">
                   <TicketDetailWorkspace
                     ticket={selectedTicket}
                     onUpdateTicket={handleUpdateTicket}

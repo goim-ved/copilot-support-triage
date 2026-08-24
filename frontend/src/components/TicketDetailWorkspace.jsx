@@ -53,16 +53,18 @@ export const TicketDetailWorkspace = ({ ticket, onUpdateTicket }) => {
   };
 
   return (
-    <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
+    <div className="grid grid-cols-1 xl:grid-cols-12 gap-5">
       
       {/* Thread & Workspace (7 Cols) */}
-      <div className="lg:col-span-7 space-y-5">
+      <div className="xl:col-span-7 space-y-5">
         
-        {/* Ticket Title & Status Header Card */}
+        {/* Ticket Header Card */}
         <div className="bg-white rounded-xl border border-slate-200 shadow-sm p-4 space-y-3">
-          <div className="flex items-center justify-between">
-            <div className="flex items-center gap-2">
-              <span className="text-xs font-mono font-bold text-[#0f6cbd] bg-blue-50 px-2 py-0.5 rounded border border-blue-200">
+          
+          {/* Badge & Status Dropdown Header */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div className="flex flex-wrap items-center gap-2">
+              <span className="text-xs font-mono font-bold text-[#0f6cbd] bg-blue-50 px-2 py-0.5 rounded border border-blue-200 shrink-0">
                 {ticket.ticketNumber}
               </span>
               <CategoryBadge category={ticket.category} />
@@ -70,34 +72,37 @@ export const TicketDetailWorkspace = ({ ticket, onUpdateTicket }) => {
             </div>
 
             {/* Status Dropdown Selector */}
-            <select
-              value={ticket.status}
-              onChange={(e) => handleStatusChange(e.target.value)}
-              className="ms-input text-xs font-bold uppercase cursor-pointer py-1 px-2.5"
-            >
-              <option value="OPEN">OPEN</option>
-              <option value="IN_PROGRESS">IN PROGRESS</option>
-              <option value="RESOLVED">RESOLVED</option>
-              <option value="CLOSED">CLOSED</option>
-            </select>
+            <div className="flex items-center gap-1.5 shrink-0">
+              <span className="text-xs text-slate-500 font-semibold">Status:</span>
+              <select
+                value={ticket.status}
+                onChange={(e) => handleStatusChange(e.target.value)}
+                className="bg-white border border-slate-300 hover:border-slate-400 focus:border-[#0f6cbd] focus:ring-2 focus:ring-[#0f6cbd]/20 rounded-lg text-xs font-bold uppercase cursor-pointer py-1.5 px-3 outline-none text-slate-800 transition-all shadow-xs"
+              >
+                <option value="OPEN">OPEN</option>
+                <option value="IN_PROGRESS">IN PROGRESS</option>
+                <option value="RESOLVED">RESOLVED</option>
+                <option value="CLOSED">CLOSED</option>
+              </select>
+            </div>
           </div>
 
-          <h2 className="text-lg font-extrabold text-slate-900 leading-snug">
+          <h2 className="text-lg font-extrabold text-slate-900 leading-snug break-words">
             {ticket.title}
           </h2>
 
-          {/* Customer Metadata Card */}
+          {/* Customer Profile Row */}
           <div className="flex items-center gap-3 pt-2.5 border-t border-slate-100">
             <img
               src={ticket.customer?.avatarUrl || 'https://images.unsplash.com/photo-1534528741775-53994a69daeb?auto=format&fit=crop&w=150&q=80'}
               alt="Customer"
-              className="w-8 h-8 rounded-full object-cover border border-slate-200"
+              className="w-8 h-8 rounded-full object-cover border border-slate-200 shrink-0"
             />
-            <div>
-              <div className="text-xs font-bold text-slate-900">
+            <div className="min-w-0">
+              <div className="text-xs font-bold text-slate-900 truncate">
                 {ticket.customer?.name || 'Customer'}
               </div>
-              <div className="text-[11px] text-slate-500 font-medium">
+              <div className="text-[11px] text-slate-500 font-medium truncate">
                 {ticket.customer?.email || 'customer@example.com'}
               </div>
             </div>
@@ -122,8 +127,8 @@ export const TicketDetailWorkspace = ({ ticket, onUpdateTicket }) => {
                     isNote
                       ? 'bg-amber-50 border-amber-200 text-amber-900'
                       : isAgent
-                      ? 'bg-blue-50/60 border-blue-200 ml-4 border-l-4 border-l-[#0f6cbd]'
-                      : 'bg-white border-slate-200 mr-4'
+                      ? 'bg-blue-50/60 border-blue-200 ml-3 border-l-4 border-l-[#0f6cbd]'
+                      : 'bg-white border-slate-200 mr-3'
                   }`}
                 >
                   <div className="flex items-center justify-between mb-1.5">
@@ -147,7 +152,7 @@ export const TicketDetailWorkspace = ({ ticket, onUpdateTicket }) => {
                     </span>
                   </div>
 
-                  <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap">
+                  <p className="text-xs text-slate-800 leading-relaxed whitespace-pre-wrap break-words">
                     {msg.messageBody}
                   </p>
                 </div>
@@ -199,7 +204,7 @@ export const TicketDetailWorkspace = ({ ticket, onUpdateTicket }) => {
       </div>
 
       {/* Right Column: AI Copilot Drawer (5 Cols) */}
-      <div className="lg:col-span-5">
+      <div className="xl:col-span-5">
         <AiCopilotDrawer
           ticket={ticket}
           onSendResponse={(draft) => handleSendReply(draft)}
