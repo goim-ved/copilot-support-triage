@@ -1,0 +1,17 @@
+# Dependencies & Builds
+node_modules/
+frontend/node_modules/
+frontend/dist/
+backend/target/
+.mvn/
+
+# IDE & System
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/
+*.log
+
+# Environment
+.env
+.env.local
