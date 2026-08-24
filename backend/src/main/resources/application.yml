@@ -34,9 +34,9 @@ spring:
     serialization:
       indent_output: true
 
-# AI Engine Configuration
+# AI Engine Configuration (Loads safely from environment variable AI_API_KEY)
 ai:
   llm:
-    provider: mock # Options: openai, gemini, mock
+    provider: gemini # Options: gemini, openai, mock
     api-key: ${AI_API_KEY:mock-key}
-    model: gpt-4o-mini
+    model: gemini-1.5-flash

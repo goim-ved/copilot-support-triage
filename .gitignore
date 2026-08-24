@@ -12,6 +12,9 @@ Thumbs.db
 .vscode/
 *.log
 
-# Environment
+# Environment & Secrets (NEVER COMMIT)
 .env
-.env.local
+.env.*
+*.env
+backend/.env
+frontend/.env

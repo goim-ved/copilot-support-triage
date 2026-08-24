@@ -9,12 +9,19 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
+import java.net.URI;
+import java.net.http.HttpClient;
+import java.net.http.HttpRequest;
+import java.net.http.HttpResponse;
+import java.nio.charset.StandardCharsets;
+import java.time.Duration;
 import java.util.ArrayList;
-import java.util.Arrays;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 
 @Service
 @Slf4j
@@ -23,13 +30,22 @@ public class AiPromptEngine {
 
     private final ObjectMapper objectMapper;
 
+    @Value("${ai.llm.provider:gemini}")
+    private String provider;
+
+    @Value("${ai.llm.api-key:mock-key}")
+    private String apiKey;
+
+    @Value("${ai.llm.model:gemini-1.5-flash}")
+    private String modelName;
+
     /**
-     * Builds the system prompt with few-shot exemplars for structured JSON triaging.
+     * System prompt with few-shot exemplars for structured JSON triaging.
      */
     public String buildFewShotSystemPrompt() {
         return """
                 You are an Enterprise Support Triage AI Copilot.
-                Your task is to analyze incoming raw customer queries and output a STRICT JSON object without markdown syntax.
+                Analyze the incoming raw customer query and output a STRICT JSON object matching the required schema. Do not include markdown code block syntax.
                 
                 FEW-SHOT EXAMPLES:
                 
@@ -56,10 +72,10 @@ public class AiPromptEngine {
                   "urgency_score": 8,
                   "key_pain_points": ["ConnectionTimeoutException in connection pool", "Error code 5003", "Happening under heavy load"],
                   "suggested_action": "Check HikariCP pool max connections, review slow query logs, and scale database replica count.",
-                  "resolution_draft": "Hello Team. Thank you for reporting the ConnectionTimeoutException (error 5003). Please increase your HikariCP max-pool-size configuration from 10 to 50 and check slow query logs in your dashboard. Our backend infrastructure metrics are active and stable."
+                  "resolution_draft": "Hello Team. Thank you for reporting the ConnectionTimeoutException (error 5003). Please increase your HikariCP max-pool-size configuration from 10 to 50 and check slow query logs in your dashboard."
                 }
                 
-                RESPONSE JSON SCHEMA:
+                REQUIRED JSON SCHEMA:
                 {
                   "priority": "URGENT" | "HIGH" | "MEDIUM" | "LOW",
                   "sentiment": "FRUSTRATED" | "NEGATIVE" | "NEUTRAL" | "POSITIVE",
@@ -73,14 +89,27 @@ public class AiPromptEngine {
     }
 
     /**
-     * Executes AI triaging using prompt engineering with automatic NLP heuristic fallback.
+     * Executes AI triaging via live Gemini API if API key is provided, with NLP heuristic fallback.
      */
     public AiTriageResultDto triageQuery(String rawQuery) {
         long startTime = System.currentTimeMillis();
         String systemPrompt = buildFewShotSystemPrompt();
 
-        // Perform intelligent NLP heuristic analysis
-        AiTriageResultDto result = analyzeWithHeuristicNlp(rawQuery);
+        // Attempt Live Gemini LLM call if configured
+        AiTriageResultDto result = callGeminiApi(systemPrompt, rawQuery);
+
+        if (result != null) {
+            long duration = System.currentTimeMillis() - startTime;
+            result.setProcessingTimeMs(duration);
+            result.setSystemPromptUsed(systemPrompt);
+            result.setIsFallback(false);
+            log.info("Successfully triaged query using live Gemini API in {} ms", duration);
+            return result;
+        }
+
+        // Fallback to Heuristic NLP Engine
+        log.info("Executing Heuristic NLP Engine fallback for query triaging");
+        result = analyzeWithHeuristicNlp(rawQuery);
         long duration = System.currentTimeMillis() - startTime;
         result.setProcessingTimeMs(duration);
         result.setSystemPromptUsed(systemPrompt);
@@ -97,7 +126,117 @@ public class AiPromptEngine {
     }
 
     /**
-     * Advanced heuristic NLP analysis engine for offline / deterministic triaging.
+     * Live Gemini REST API Integration.
+     */
+    private AiTriageResultDto callGeminiApi(String systemPrompt, String rawQuery) {
+        if (apiKey == null || apiKey.isBlank() || "mock-key".equalsIgnoreCase(apiKey)) {
+            return null;
+        }
+
+        try {
+            String fullPrompt = systemPrompt + "\n\nANALYZE THE FOLLOWING USER QUERY AND RESPOND ONLY WITH THE REQUIRED JSON OBJECT:\nUser Query: \"" + rawQuery.replace("\"", "\\\"") + "\"";
+
+            Map<String, Object> part = Map.of("text", fullPrompt);
+            Map<String, Object> content = Map.of("parts", List.of(part));
+            Map<String, Object> genConfig = Map.of("responseMimeType", "application/json", "temperature", 0.2);
+            Map<String, Object> reqBodyMap = Map.of("contents", List.of(content), "generationConfig", genConfig);
+
+            String requestJson = objectMapper.writeValueAsString(reqBodyMap);
+
+            String modelToCall = (modelName != null && !modelName.isBlank()) ? modelName : "gemini-1.5-flash";
+            String url = "https://generativelanguage.googleapis.com/v1beta/models/" + modelToCall + ":generateContent?key=" + apiKey;
+
+            HttpClient client = HttpClient.newBuilder()
+                    .connectTimeout(Duration.ofSeconds(10))
+                    .build();
+
+            HttpRequest request = HttpRequest.newBuilder()
+                    .uri(URI.create(url))
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(requestJson, StandardCharsets.UTF_8))
+                    .timeout(Duration.ofSeconds(15))
+                    .build();
+
+            HttpResponse<String> response = client.send(request, HttpResponse.BodyHandlers.ofString());
+
+            if (response.statusCode() == 200) {
+                JsonNode root = objectMapper.readTree(response.body());
+                JsonNode candidateText = root.path("candidates").get(0).path("content").path("parts").get(0).path("text");
+                if (candidateText != null && !candidateText.asText().isBlank()) {
+                    String jsonText = candidateText.asText().trim();
+                    if (jsonText.startsWith("```json")) {
+                        jsonText = jsonText.substring(7);
+                    }
+                    if (jsonText.startsWith("```")) {
+                        jsonText = jsonText.substring(3);
+                    }
+                    if (jsonText.endsWith("```")) {
+                        jsonText = jsonText.substring(0, jsonText.length() - 3);
+                    }
+                    jsonText = jsonText.trim();
+
+                    JsonNode parsed = objectMapper.readTree(jsonText);
+
+                    Priority priority = parsePriority(parsed.path("priority").asText("MEDIUM"));
+                    Sentiment sentiment = parseSentiment(parsed.path("sentiment").asText("NEUTRAL"));
+                    Category category = parseCategory(parsed.path("category").asText("GENERAL"));
+                    int urgencyScore = parsed.path("urgency_score").asInt(5);
+
+                    List<String> painPoints = new ArrayList<>();
+                    if (parsed.has("key_pain_points") && parsed.path("key_pain_points").isArray()) {
+                        parsed.path("key_pain_points").forEach(node -> painPoints.add(node.asText()));
+                    }
+
+                    String action = parsed.path("suggested_action").asText("Review support desk logs");
+                    String draft = parsed.path("resolution_draft").asText("Hello, thank you for reaching out.");
+
+                    return AiTriageResultDto.builder()
+                            .category(category)
+                            .sentiment(sentiment)
+                            .priority(priority)
+                            .urgencyScore(urgencyScore)
+                            .keyPainPoints(painPoints)
+                            .suggestedAction(action)
+                            .resolutionDraft(draft)
+                            .structuredJsonResponse(jsonText)
+                            .isFallback(false)
+                            .build();
+                }
+            } else {
+                log.warn("Gemini API returned status code {}: {}", response.statusCode(), response.body());
+            }
+        } catch (Exception e) {
+            log.error("Failed calling Gemini API. Falling back to heuristic NLP engine", e);
+        }
+        return null;
+    }
+
+    private Priority parsePriority(String val) {
+        try {
+            return Priority.valueOf(val.toUpperCase(Locale.ROOT));
+        } catch (Exception e) {
+            return Priority.HIGH;
+        }
+    }
+
+    private Sentiment parseSentiment(String val) {
+        try {
+            return Sentiment.valueOf(val.toUpperCase(Locale.ROOT));
+        } catch (Exception e) {
+            return Sentiment.NEUTRAL;
+        }
+    }
+
+    private Category parseCategory(String val) {
+        try {
+            return Category.valueOf(val.toUpperCase(Locale.ROOT));
+        } catch (Exception e) {
+            return Category.GENERAL;
+        }
+    }
+
+    /**
+     * Advanced heuristic NLP analysis engine.
      */
     private AiTriageResultDto analyzeWithHeuristicNlp(String query) {
         String lower = query.toLowerCase(Locale.ROOT);
@@ -135,7 +274,7 @@ public class AiPromptEngine {
             return Category.ACCOUNT;
         }
         if (text.contains("feature") || text.contains("add") || text.contains("support for") ||
-                text.contains("request") || text.contains("would be great") || text.contains("dark mode")) {
+                text.contains("request") || text.contains("would be great")) {
             return Category.FEATURE_REQUEST;
         }
         return Category.GENERAL;
